@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PiloteFret – Logiciel de gestion du transport de marchandises | Tonton Business</title>
+<meta name="robots" content="noindex">
 <meta name="description" content="PiloteFret : planifiez vos tournées, suivez vos courses, facturez et mesurez votre rentabilité. Un logiciel de gestion pour transporteurs, utilisable sur ordinateur et téléphone.">
 
 <link rel="icon" href="../app/icon-192.png">
@@ -25,7 +26,6 @@ p{margin:0}a{color:var(--g1)}
 header{border-bottom:1px solid var(--line);background:var(--n2)}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-block:14px}
 .brand{display:flex;align-items:center;gap:14px;text-decoration:none}
-.brand img{height:62px;width:auto;display:block}
 .brand b{font-family:Archivo,Arial,sans-serif;font-weight:800;font-size:30px;line-height:1}
 .brand small{display:block;color:var(--mut);font-size:13px;margin-top:3px}
 .hero{background:radial-gradient(1200px 500px at 70% -10%,#17357a 0,transparent 60%),linear-gradient(180deg,var(--n1),var(--n2));padding-block:64px 40px}
@@ -74,7 +74,7 @@ footer{padding-block:32px;border-top:1px solid var(--line);color:var(--mut);font
 </head>
 <body>
 <header><div class="wrap top">
-  <a class="brand" href="./" aria-label="PiloteFret par Tonton Business"><img src="logo-pilotefret.png" alt="PiloteFret par Tonton Business"></a>
+  <a class="brand" href="./" aria-label="PiloteFret par Tonton Business"><span><b class="gold">PiloteFret</b><small>Le TMS de Tonton Business</small></span></a>
   <a class="btn" href="#demo">Demander une démo</a>
 </div></header>
 
@@ -146,7 +146,7 @@ footer{padding-block:32px;border-top:1px solid var(--line);color:var(--mut);font
     <div id="demo-confirmation" class="demo-confirmation" role="status" aria-live="polite" tabindex="-1" hidden>
       <div class="confirmation-icon" aria-hidden="true">✓</div>
       <h2>Merci pour votre demande !</h2>
-      <p class="confirmation-lead">Votre demande de démonstration PILOTEFRET a bien été envoyée.</p>
+      <p class="confirmation-lead">Votre demande de démonstration PiloteFret a bien été envoyée.</p>
       <p class="confirmation-detail">Notre équipe vous contactera prochainement pour organiser votre démonstration.</p>
     </div>
   </div>
@@ -178,7 +178,7 @@ document.getElementById("df").addEventListener("submit", async function(e) {
   payload.append("_replyto", v("email"));
   payload.append("Nombre de véhicules", v("veh") || "Non précisé");
   payload.append("Activité", v("msg") || "Non précisée");
-  payload.append("_subject", "Demande de démo PILOTEFRET - " + v("soc"));
+  payload.append("_subject", "Demande de démo PiloteFret - " + v("soc"));
   payload.append("_gotcha", f.elements["_gotcha"].value || "");
   try {
     const response = await fetch(f.action, {
