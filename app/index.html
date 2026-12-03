@@ -363,7 +363,7 @@ button,a,label,[role=button],.btn,.card,.blk,tr.click{touch-action:manipulation}
 .rph button{position:absolute;top:2px;right:2px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0}
 </style>
 </head>
-<body><div style="position:fixed;top:0;left:0;right:0;z-index:99999;background:#C0392B;color:#fff;text-align:center;font:600 12px system-ui;padding:3px;pointer-events:none">COPIE DE TEST — base mobilog-test, pas la vraie base</div>
+<body><style>/* copie de test : le bandeau rouge prend sa place, sans recouvrir le bandeau de démo */body{padding-top:22px}#demoBar{top:22px!important}.side{top:22px!important;height:calc(100vh - 22px)!important}</style><div style="position:fixed;top:0;left:0;right:0;height:22px;box-sizing:border-box;z-index:99999;background:#C0392B;color:#fff;text-align:center;font:600 12px/16px system-ui;padding:3px;pointer-events:none">COPIE DE TEST — base mobilog-test, pas la vraie base</div>
 <div class="app" id="app">
   <aside class="side" id="side" hidden>
     <div class="brand" data-home role="link" tabindex="0" title="Retour à l'accueil"><img class="lk" src="logo-pilotefret.png" alt="PiloteFret"><span class="pill" id="coName">Exploitation</span></div>
