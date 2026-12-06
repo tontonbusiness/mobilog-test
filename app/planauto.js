@@ -30,6 +30,7 @@ function capEnsemble(cam, rem){
   const num = v => v==null || v==="" ? null : Number(v);
   const pal = num(src&&src.capPalettes) ?? (def&&def.pal) ?? null, m = num(src&&src.capMetres) ?? (def&&def.m) ?? null, kg = num(src&&src.poidsMax) ?? (def&&def.kg) ?? null;
   const cote = src && src.chargementCote!=null ? !!src.chargementCote : (cam && cam.chargementCote!=null ? !!cam.chargementCote : null);
+  if(!cam) return {pal:null, m:null, kg:null, cote:null, defaut:false, inconnu:true, sansVehicule:true};
   return {pal, m, kg, cote, defaut: !(src && (src.capPalettes!=null || src.capMetres!=null || src.poidsMax!=null)), inconnu: pal==null && m==null && kg==null, sansRemorque: tract && !rem}; }
 const RE_COTE = /(chargement|d[ée]chargement)?\s*(par\s+le\s+c[ôo]t[ée]|lat[ée]ral|b[âa]ch[ée]|tautliner|savoyarde)/i;
 const coteExige = c => c.chargementCote===true || RE_COTE.test([c.instructions,c.marchandise].filter(Boolean).join(" "));
@@ -70,10 +71,11 @@ function planifier({courses, chauffeurs, params}){
   // ce que chaque chauffeur a déjà (affecté à la main ou verrouillé)
   const D = chauffeurs.map(k=>{ const d={k, matin:null, apm:null, fixeM:false, fixeA:false, notes:[]};
     (k.fixes||[]).forEach(c=>{ c._kmCourse=kmRoute(c.enlGps,c.livGps); const h=horaires(c,o); const it={c,h,fixe:true,multi:!!(c.livDate&&c.enlDate&&c.livDate>c.enlDate)||!c.livGps}; if(h.debut<o.midi && !d.matin){ d.matin=it; d.fixeM=true; } else if(!d.apm){ d.apm=it; d.fixeA=true; } else if(!d.matin){ d.matin=it; d.fixeM=true; } });
-    if(k.cap.inconnu) d.notes.push("capacité du véhicule inconnue : à renseigner (Conducteurs & véhicules)");
+    if(k.cap.sansVehicule) d.notes.push("pas de véhicule habituel : aucune course proposée (à renseigner dans Conducteurs & véhicules)");
+    else if(k.cap.inconnu) d.notes.push("capacité du véhicule inconnue : à renseigner (Conducteurs & véhicules)");
     return d; });
   const libre = new Set(pool);
-  const peut = (d,it) => !d.k.cap.inconnu ? !horsCapacite(it.c,d.k.cap) : !it.cote;
+  const peut = (d,it) => d.k.cap.sansVehicule ? false : !d.k.cap.inconnu ? !horsCapacite(it.c,d.k.cap) : !it.cote;
   // la 2e course est-elle faisable après la 1re ? → {km, arrivee} ou null
   function enchaine(m, a, rayon){
     if(m.multi) return null;
@@ -113,8 +115,8 @@ function planifier({courses, chauffeurs, params}){
     let why;
     if(!D.length) why="aucun chauffeur disponible ce jour";
     else if(!okVeh.length){ const r=D.map(d=>d.k.cap.inconnu?"":horsCapacite(it.c,d.k.cap)).filter(Boolean); why = it.cote && D.every(d=>d.k.cap.cote===false||d.k.cap.inconnu) ? "chargement par le côté exigé : aucun véhicule disponible ne le permet" : "aucun véhicule assez grand ("+(r[0]||"capacité dépassée")+")"; }
-    else if(D.some(d=>!d[slot])){ const d=D.find(d=>!d[slot] && !d.k.cap.inconnu && horsCapacite(it.c,d.k.cap)) || D.find(d=>!d[slot]);
-      why = `les chauffeurs encore libres ${slot==="matin"?"le matin":"l'après-midi"} n'ont pas le bon véhicule (${d.k.nom} : ${d.k.cap.inconnu?"capacité inconnue":horsCapacite(it.c,d.k.cap)||"horaires incompatibles avec son autre course"})`; }
+    else if(D.some(d=>!d[slot])){ const d=D.find(d=>!d[slot] && !d.k.cap.inconnu && horsCapacite(it.c,d.k.cap)) || D.find(d=>!d[slot] && !d.k.cap.sansVehicule) || D.find(d=>!d[slot]);
+      why = `les chauffeurs encore libres ${slot==="matin"?"le matin":"l'après-midi"} n'ont pas le bon véhicule (${d.k.nom} : ${d.k.cap.sansVehicule?"pas de véhicule":d.k.cap.inconnu?"capacité inconnue":horsCapacite(it.c,d.k.cap)||"horaires incompatibles avec son autre course"})`; }
     else { const proche = D.filter(d=>d[slot==="matin"?"apm":"matin"] && peut(d,it)).map(d=>slot==="apm"? {km:kmRoute(d.matin.c.livGps,it.c.enlGps), nom:d.k.nom} : {km:kmRoute(it.c.livGps,d.apm.c.enlGps), nom:d.k.nom}).filter(x=>x.km!=null).sort((x,y)=>x.km-y.km)[0];
       why = `tous les chauffeurs ont déjà leur course ${slot==="matin"?"du matin":"de l'après-midi"}` + (proche && slot==="apm" ? ` ; le plus proche, ${proche.nom}, est à ≈ ${proche.km} km` + (proche.km<=o.rayonMax?" mais n'arrive pas à l'heure":"") : ""); }
     nonPlacees.push({c:it.c, why}); });
@@ -125,7 +127,7 @@ function planifier({courses, chauffeurs, params}){
       if(it.h.retard) d.notes.push(`${it.c.donneur||"course"} : arrivée estimée ${hhmm(it.h.arrLiv)}, après le créneau de livraison (${it.h.retard} min de retard)`);
       if(it.multi) d.notes.push(`${it.c.donneur||"course"} : livraison un autre jour, pas de 2e course possible`);
       if(it.cote && d.k.cap.cote==null) d.notes.push(`${it.c.donneur||"course"} : chargement par le côté exigé, à vérifier sur le véhicule`); });
-    if(d.matin && !d.apm && !d.matin.multi) d.notes.push(`pas de rechargement trouvé à moins de ${o.rayonMax} km de ${d.matin.c.livVille||"la livraison"} l'après-midi`);
+    if(d.matin && !d.apm && !d.matin.multi) d.notes.push(`pas de 2e course possible l'après-midi depuis ${d.matin.c.livVille||"la livraison"} (rien à moins de ${o.rayonMax} km qui rentre dans le véhicule et à l'heure)`);
     if(d.apm && d.apm.lien && d.apm.lien.elargi) d.notes.push(`2e course à ${d.apm.lien.km} km : rayon élargi au-delà de ${o.rayon} km`); });
   const lignes = D.filter(d=>(d.matin&&!d.matin.fixe)||(d.apm&&!d.apm.fixe));
   const kmVide = D.reduce((s,d)=>s+(d.apm&&d.apm.lien?d.apm.lien.km:0),0);

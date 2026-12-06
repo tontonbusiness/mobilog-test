@@ -923,6 +923,7 @@ async function readDocuments(files){ // plusieurs confirmations d'un coup : lues
       const {data:res,error}=await sb.functions.invoke("lire-confirmation",{body:{data:await fileToBase64(file),mediaType}});
       if(error){ let detail=""; try{ detail=(await error.context.json()).error||""; }catch(e){}
         if(detail==="limite") { ko.push({nom:file.name,why:"limite quotidienne de lectures atteinte"}); stopped=true; break; }
+        if(detail==="cle_manquante") { ko.push({nom:"Tous les fichiers",why:"la lecture automatique n'est pas activée sur cet espace : aucun fichier n'a été lu"}); stopped=true; break; }
         throw {ui: detail==="cle_manquante" ? "lecture automatique pas activée" : "lecture échouée"}; }
       const list=(res && Array.isArray(res.courses)) ? res.courses.filter(x=>x&&typeof x==="object") : [];
       if(!list.length) throw {ui:"aucune course lisible"};
