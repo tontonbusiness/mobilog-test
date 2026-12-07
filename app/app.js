@@ -1487,7 +1487,7 @@ async function envoyerCodeEmail(){
   try{
     const {data:j,error}=await sb.rpc("code_email_demarrer"); if(error) throw error;
     localStorage.setItem(CE_JETON,j);
-    const {error:e2}=await sb.auth.signInWithOtp({email:S.codeEmail.email, options:{shouldCreateUser:false, captchaToken:await jetonCaptcha()}}); if(e2) throw e2;
+    const {error:e2}=await sb.auth.signInWithOtp({email:S.codeEmail.email, options:{shouldCreateUser:false, emailRedirectTo:CFG.appUrl, captchaToken:await jetonCaptcha()}}); if(e2) throw e2;
     S.codeEmail.envoye=true; S.authErr=""; }
   catch(err){ S.authErr=errMsg(err); }
   render(); }
