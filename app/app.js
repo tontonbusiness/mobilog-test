@@ -400,7 +400,7 @@ document.addEventListener("submit", async e=>{
       S.authErr=""; await boot(); return;
     }catch(err){ S.authErr=errMsg(err); render(); }
     finally{ btn.disabled=false; } }
-  if(f.id==="recForm"){ e.preventDefault(); const {error}=await sb.auth.updateUser({password:$("#rPass").value}); if(error){ S.authErr=errMsg(error); render(); return; } S.recovery=false; S.authErr=""; toast("Mot de passe modifié"); await boot(); }
+  if(f.id==="recForm"){ e.preventDefault(); const {error}=await sb.auth.updateUser({password:$("#rPass").value}); if(error){ S.authErr=errMsg(error); render(); return; } S.recovery=false; if(/type=recovery/.test(location.hash)) history.replaceState(null,"",location.pathname+location.search); S.authErr=""; toast("Mot de passe modifié"); await boot(); }
   if(f.id==="entForm"){ e.preventDefault(); const nom=$("#eNom").value.trim(); if(!nom) return; const {error}=await sb.rpc("creer_entreprise",{p_nom:nom}); if(error){ S.authErr=errMsg(error); render(); return; } S.authErr=""; await boot(); }
   if(f.id==="codeForm"){ e.preventDefault(); await joinWithCode($("#cCode").value); }
   if(f.id==="ceForm"){ e.preventDefault(); const btn=f.querySelector("button[type=submit]"); btn.disabled=true;
@@ -1471,6 +1471,7 @@ function vMfa(){ return authShell(`<h1>Code de sécurité</h1>
    mot de passe -> jeton (base) -> code envoyé par e-mail -> code saisi -> la base marque la session vérifiée */
 const CE_JETON="pf_ce_jeton";
 async function codeEmailAttendu(session){
+  if(S.recovery || /type=recovery/.test(location.hash)) return false; // « Mot de passe oublié » : on laisse choisir le nouveau mot de passe, le code sera demandé à la reconnexion
   const {data:ce,error}=await sb.rpc("code_email_etat"); if(error || !ce || !ce.requis || ce.valide) return false;
   S.codeEmail={email:session.user.email||"", envoye:false};
   if(!ce.mot_de_passe){ // session ouverte par le code, pas encore validée (page rechargée entre les deux étapes)
