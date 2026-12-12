@@ -64,6 +64,12 @@ const packOn = () => S.courses.some(c=>"incidents" in c); // base de données à
 const incOf = c => Array.isArray(c.incidents) ? c.incidents : [];
 const ATT_MIN = 30;
 const attDt = (d,h) => { if(!h) return null; const t=new Date((d||todayIso())+"T"+String(h).slice(0,5)+":00"); return isNaN(t)?null:t; };
+// course en retard : heure d'enlèvement passée et toujours sans conducteur ni sous-traitant (ou encore « à planifier »)
+const enRetard = c => { if(!c || !c.enlDate || c.sousTraitantId || ["annulee","terminee","en_cours"].includes(c.statut) || c.livre) return false;
+  if(c.statut!=="a_planifier" && c.conducteurId) return false;
+  const t=todayIso(); if(c.enlDate<t) return true; if(c.enlDate>t) return false;
+  const h=toMin(c.enlHeure); if(h==null) return false; const n=new Date(); return h < n.getHours()*60+n.getMinutes(); };
+const badgeRetard = c => enRetard(c) ? `<span class="chip" style="background:#C0392B;color:#fff;border-color:#C0392B;font-weight:700">En retard</span>` : "";
 const attente = c => { if(!c || c.livre || c.sousTraitantId || ["annulee","terminee","a_planifier"].includes(c.statut)) return null;
   const e = c.arriveeLiv ? {k:"liv",l:"à la livraison",since:attDt(c.livDate||c.enlDate,c.arriveeLiv),nom:c.livNom} : (c.arriveeEnl && !c.chargeEnl) ? {k:"chg",l:"au chargement",since:attDt(c.enlDate,c.arriveeEnl),nom:c.enlNom} : null;
   if(!e || !e.since) return null; const m=Math.floor((Date.now()-e.since.getTime())/60000); return (m<ATT_MIN || m>18*60) ? null : {...e,min:m}; };
@@ -120,6 +126,17 @@ const EID = () => S.mem && S.mem.entreprise_id;
 
 /* ---------- toast ---------- */
 let tt; function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(tt); tt=setTimeout(()=>t.hidden=true,3600); }
+// message d'erreur qui reste affiché en haut du formulaire, champs manquants entourés en rouge
+function formErr(form,msg,ids){ if(!form) { toast(msg); return; }
+  form.querySelectorAll('[aria-invalid="true"]').forEach(x=>{ x.removeAttribute("aria-invalid"); x.style.borderColor=""; x.style.boxShadow=""; });
+  let box=form.querySelector(".form-err");
+  if(!box){ box=document.createElement("div"); box.className="form-err"; box.setAttribute("role","alert"); form.prepend(box); }
+  box.style.cssText="border:2px solid #C0392B;background:#FDECEA;color:#3A1410;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px;font-weight:600";
+  box.textContent=msg;
+  let first=null;
+  (ids||[]).forEach(id=>{ const el=form.querySelector("#"+id); if(!el) return; el.setAttribute("aria-invalid","true"); el.style.borderColor="#C0392B"; el.style.boxShadow="0 0 0 2px rgba(192,57,43,.25)"; first=first||el;
+    el.addEventListener("input",()=>{ el.removeAttribute("aria-invalid"); el.style.borderColor=""; el.style.boxShadow=""; },{once:true}); });
+  (first||box).scrollIntoView({block:"center"}); if(first) first.focus({preventScroll:true}); }
 function toastAct(html,ms){ const t=$("#toast"); t.innerHTML=html; t.hidden=false; clearTimeout(tt); tt=setTimeout(()=>t.hidden=true,ms||12000); }
 function errMsg(e){ const m=(e&&(e.message||e.error_description||e.msg))||"";
   if(/code_invalide/.test(m)) return "Ce code n'est pas valable ou a expiré (7 jours). Vérifie-le, ou demande un nouveau code à ton exploitation.";
@@ -452,6 +469,8 @@ function vPlanning(){
   const alerts=[];
   attListe().forEach(x=>alerts.push(`<div class="alert" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span><b>Attente ${esc(x.a.l)} :</b> ${esc(attTexte(x))}</span><button type="button" class="btn btn-ghost btn-sm" data-open="${esc(x.c.id)}">Ouvrir</button></div>`));
   if(X.planAlerts) alerts.push(...X.planAlerts());
+  { const vieilles=S.courses.filter(c=>c.enlDate && c.enlDate<todayIso() && enRetard(c));
+    if(vieilles.length) alerts.push(`<div class="alert" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span><b>En retard :</b> ${vieilles.length} course(s) des jours passés jamais planifiée(s) (la plus ancienne : ${esc(frDate(vieilles.map(c=>c.enlDate).sort()[0],{day:"numeric",month:"long"}))}).</span><button type="button" class="btn btn-ghost btn-sm" data-day-go="${esc(vieilles.map(c=>c.enlDate).sort()[0])}">Voir ce jour</button></div>`); }
   S.courses.filter(c=>incNew(c).length).slice(0,8).forEach(c=>incNew(c).forEach(i=>alerts.push(`<div class="alert" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span><b>Problème signalé${i.heure?" à "+esc(i.heure):""} :</b> ${esc(INC[i.type]||"Autre")} — ${esc(condById(c.conducteurId)?.nom||"Conducteur")} · ${esc(c.donneur||"")}${i.commentaire?" — "+esc(i.commentaire):""}</span><button type="button" class="btn btn-ghost btn-sm" data-open="${esc(c.id)}">Ouvrir la course</button></div>`)));
   const rowsHtml = rowsSrc.map(r=>{
     let mine = r.st ? day.filter(c=>c.sousTraitantId===r.stId && c.statut!=="a_planifier") : day.filter(c=>!c.sousTraitantId && (S.mode==="conducteur"?c.conducteurId:c.camionId)===r.id && c.statut!=="a_planifier");
@@ -481,7 +500,7 @@ function vPlanning(){
   const toSend = aEnvoyer().length;
   return `<div class="bar"><h1>Planning</h1>
     <div class="datebox"><button type="button" aria-label="Jour précédent" data-day="-1">‹</button>
-      <label style="display:flex;align-items:center"><span style="position:absolute;left:-9999px">Date</span><input type="date" id="pDate" value="${S.date}"></label>
+      <label style="display:flex;align-items:center"><span style="position:absolute;left:-9999px">Date</span><input type="date" id="pDate" value="${S.date}" autocomplete="off"></label>
       <button type="button" aria-label="Jour suivant" data-day="1">›</button></div>
     <button type="button" class="btn btn-ghost btn-sm" data-day="0">Aujourd'hui</button>
     <div class="seg" role="group" aria-label="Affichage"><button type="button" class="${S.mode==="conducteur"?"on":""}" data-mode="conducteur">Par conducteur</button><button type="button" class="${S.mode==="camion"?"on":""}" data-mode="camion">Par véhicule</button></div>
@@ -489,7 +508,7 @@ function vPlanning(){
   <p class="muted" style="margin:0">${esc(frDate(S.date))}</p>
   <div class="kpis">
     <div class="kpi"><small>Courses du jour</small><b class="num">${day.length}</b></div>
-    <div class="kpi ${todo.length?"warn":""}"><small>À planifier</small><b class="num">${todo.length}</b></div>
+    <div class="kpi ${todo.length?"warn":""}"><small>À planifier</small><b class="num">${todo.length}</b>${todo.filter(enRetard).length?`<small style="color:#C0392B;font-weight:700">dont ${todo.filter(enRetard).length} en retard</small>`:""}</div>
     <div class="kpi"><small>Conducteurs engagés</small><b class="num">${engaged} / ${nCond}</b></div>
     <div class="kpi ${alerts.length?"bad":""}"><small>Alertes</small><b class="num">${alerts.length}</b></div>
     <div class="kpi dark"><small>CA du jour</small><b class="num">${eur(caDay)}</b></div></div>
@@ -509,8 +528,8 @@ function vPlanning(){
 }
 function cardHtml(c){
   const m=[c.palettes&&c.palettes+" pal.",c.colis&&c.colis+" colis",c.poids&&Number(c.poids).toLocaleString("fr-FR")+" kg",c.metres&&c.metres+" m"].filter(Boolean).join(" · ");
-  return `<button type="button" class="card" draggable="true" data-drag="${esc(c.id)}" data-open="${esc(c.id)}">
-    <span class="t"><b>${esc(c.donneur||"Sans client")}</b><b class="num">${c.prix?eur(c.prix):""}</b></span>
+  return `<button type="button" class="card" draggable="true" data-drag="${esc(c.id)}" data-open="${esc(c.id)}"${enRetard(c)?' style="border-left:4px solid #C0392B"':""}>
+    <span class="t"><b>${esc(c.donneur||"Sans client")}</b><b class="num">${c.prix?eur(c.prix):""}</b></span>${enRetard(c)?`<span>${badgeRetard(c)}</span>`:""}
     <span>↑ ${esc(c.enlHeure||"--:--")} ${esc(c.enlVille||"")}${c.enlCp?" ("+esc(String(c.enlCp).slice(0,2))+")":""}</span>
     <span>↓ ${esc(c.livHeure||"--:--")} ${esc(c.livVille||"")}${c.livCp?" ("+esc(String(c.livCp).slice(0,2))+")":""}</span>
     ${m?`<span class="muted">${esc(m)}</span>`:""}${c.ref?`<span class="muted">Réf. ${esc(c.ref)}</span>`:""}${incNew(c).length?`<span style="color:var(--danger);font-weight:700">Problème : ${esc(INC[incNew(c).slice(-1)[0].type]||"Autre")}</span>`:""}</button>`;
@@ -636,7 +655,7 @@ function vCourses(){
      return `<div class="banner" role="status"><span><b>${esc(lib)}</b> : ${act.length} course${act.length>1?"s":""} (${ne} enlèvement${ne>1?"s":""}, ${nl} livraison${nl>1?"s":""}) · ${eur(tot)} HT</span></div>`; })():""}
   <div class="panel tbl-wrap">${list.length?`<table class="tcourses"><thead><tr><th>Statut</th><th>Donneur d'ordre</th><th>Enlèvement</th><th>Date d'enlèvement</th><th>Livraison</th><th>Date de livraison</th><th>Marchandises</th><th>Conducteur · véhicule</th><th class="r">Prix HT</th><th aria-label="Actions"></th></tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">${S.fDate?"Aucune course (enlèvement ou livraison) sur cette période.":"Aucune course pour le moment. Créez une course ou importez une confirmation PDF."}</div>`}</div>`;
 }
-function statChip(c){ const st=c.statut||"a_planifier"; const et=etape(c); let x=`<span class="chip st-${esc(et)}">${esc(etapeLib(c))}</span>`; if(ETAPES[et] && c[ETAPES[et].h]) x+=`<div class="muted" style="font-size:12px;margin-top:3px">depuis ${esc(c[ETAPES[et].h])}</div>`;
+function statChip(c){ const st=c.statut||"a_planifier"; const et=etape(c); let x=`<span class="chip st-${esc(et)}">${esc(etapeLib(c))}</span>`+(enRetard(c)?" "+badgeRetard(c):""); if(ETAPES[et] && c[ETAPES[et].h]) x+=`<div class="muted" style="font-size:12px;margin-top:3px">depuis ${esc(c[ETAPES[et].h])}</div>`;
   if(c.reserve) x+=`<div style="margin-top:4px"><span class="chip" style="border-color:var(--danger);color:var(--danger)">Réserve</span></div>`;
   if(st==="envoyee" && c.conducteurId && ("vuLe" in c)) x+=`<div style="margin-top:4px;font-size:12px;font-weight:600;color:var(--${c.vuLe?"ok":"accent-ink"})">${c.vuLe?"Vue par le chauffeur · "+esc(new Date(c.vuLe).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})):`Pas encore vue <button type="button" class="linkbtn" data-act="relancer" data-id="${esc(c.id)}" style="font-size:12px;margin-left:6px">Relancer</button>`}</div>`;
   if(st==="planifiee" && c.sousTraitantId) x+=`<div class="muted" style="margin-top:4px;font-size:12px">Sous-traitée</div>`;
@@ -858,7 +877,7 @@ function newCourse(prefill){
   const c=Object.assign({enlDate:S.date,statut:"a_planifier"},prefill||{});
   openModal(courseForm(c,{title:"Nouvelle course"}));
   $("#cForm").addEventListener("submit",async e=>{ e.preventDefault(); const o=readForm(c);
-    if(!o.donneur||!o.enlDate){ toast("Indiquez au moins le donneur d'ordre et la date d'enlèvement."); return; }
+    if(!o.donneur||!o.enlDate){ formErr($("#cForm"),"Indiquez au moins le donneur d'ordre et la date d'enlèvement.",[!o.donneur&&"f_donneur",!o.enlDate&&"f_enlDate"].filter(Boolean)); return; }
     const affL=$("#affRows")?affLire():null; if(affL){ const er=affControle(o,affL); if(er){ toast(er); return; } }
     o.source="manuel"; if(!avecEnvoi(e,o)) return;
     if(await saveCourse(null,o)){ if(affL&&affL.length&&saveCourse.lastId) await affSync(saveCourse.lastId,affL); closeModal(); if(o.statut==="envoyee") annonceEnvoi([Object.assign({},c,o)]); else toast(o.conducteurId?"Course créée, pas encore envoyée au conducteur":"Course créée"); } });
@@ -1380,7 +1399,7 @@ document.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ") && e.
 document.addEventListener("click",async e=>{
   if(e.target.closest && e.target.closest("[data-home]")){ allerAccueil(); return; }
   if(e.target.id==="mbg"){ if(downSurFond && !$("#modal [data-lock='keep']") && !modalModifie()) closeModal(); return; }
-  const el=e.target.closest("[data-act],[data-open],[data-day],[data-mode],[data-repos],[data-fst],[data-fper],[data-drv],[data-dday],[data-impedit],[data-impdel],[data-savecond],[data-delcond],[data-savecam],[data-delcam],[data-saverem],[data-delrem],[data-auth],[data-acces],[data-regen],[data-unlink],[data-copy],[data-doc],[data-inctype]");
+  const el=e.target.closest("[data-act],[data-open],[data-day],[data-day-go],[data-mode],[data-repos],[data-fst],[data-fper],[data-drv],[data-dday],[data-impedit],[data-impdel],[data-savecond],[data-delcond],[data-savecam],[data-delcam],[data-saverem],[data-delrem],[data-auth],[data-acces],[data-regen],[data-unlink],[data-copy],[data-doc],[data-inctype]");
   if(!el) return;
   const d=el.dataset;
   if(d.auth){ S.authMode=d.auth; S.authErr=""; render(); return; }
@@ -1431,6 +1450,7 @@ document.addEventListener("click",async e=>{
   else if(d.savecam){ const id=d.savecam; const p={immat:$("#vi_"+id).value.trim().toUpperCase(),type:$("#vt_"+id).value.trim()||null,actif:$("#va_"+id).checked}; const r=$("#vr_"+id); if(r) p.remorqueId=r.value||null; if(await tableWrite("camions","update",id,p)) toast("Camion enregistré"); }
   else if(d.saverem){ const id=d.saverem; if(await tableWrite("remorques","update",id,{immat:$("#ri_"+id).value.trim().toUpperCase(),actif:$("#ra_"+id).checked})) toast("Remorque enregistrée"); }
   else if(d.open){ openCourse(d.open); }
+  else if(d.dayGo){ S.date=d.dayGo; render(); }
   else if(d.day!==undefined){ S.date = d.day==="0"?todayIso():addDays(S.date,Number(d.day)); render(); }
   else if(d.mode){ S.mode=d.mode; render(); }
   else if(d.repos){ const k=condById(d.repos); if(!k) return; const r=new Set(k.repos||[]); r.has(S.date)?r.delete(S.date):r.add(S.date); await tableWrite("conducteurs","update",k.id,{repos:[...r].filter(x=>x>=addDays(todayIso(),-60))}); }

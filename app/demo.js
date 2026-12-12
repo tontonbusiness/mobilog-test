@@ -11,7 +11,7 @@ function bandeau(){
   if(ex) return;
   const b = document.createElement("div"); b.id = "demoBar";
   b.style.cssText = "position:sticky;top:0;z-index:50;background:#F5B942;color:#1B2230;padding:8px 14px;font-size:13px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap";
-  b.innerHTML = `<b>Version de démonstration</b><span>Données fictives — rien ici n'est réel.</span><button type="button" data-demo="ask" style="border:1px solid #1B2230;background:#fff;color:#1B2230;border-radius:8px;padding:4px 10px;cursor:pointer">Réinitialiser la démo</button>`;
+  b.innerHTML = `<b>Version de démonstration</b><span>Données fictives, remises à zéro régulièrement : vos essais peuvent disparaître à tout moment.</span><button type="button" data-demo="ask" style="border:1px solid #1B2230;background:#fff;color:#1B2230;border-radius:8px;padding:4px 10px;cursor:pointer">Réinitialiser la démo</button>`;
   document.body.insertBefore(b, document.body.firstChild);
 }
 T.onData.push(bandeau);
